@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -10,7 +10,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+import { BorderBeam } from '@/shared/components/magicui/border-beam';
 import { cn } from '@/shared/lib/utils';
+
+import { ResumeScoreArcGauge } from './resume-score-visuals';
 
 type DemoStage = 'diagnose' | 'score' | 'confirm' | 'optimize';
 
@@ -18,11 +21,12 @@ const stages: DemoStage[] = ['diagnose', 'score', 'confirm', 'optimize'];
 
 export function ResumeDemoAnimation({
   locale = 'zh',
+  showBorderBeam = false,
 }: {
   locale?: 'zh' | 'en';
+  showBorderBeam?: boolean;
 }) {
   const [stageIndex, setStageIndex] = useState(0);
-  const [score, setScore] = useState(62);
   const stage = stages[stageIndex];
   const copy = getDemoCopy(locale);
 
@@ -32,46 +36,32 @@ export function ResumeDemoAnimation({
     ).matches;
     if (reduceMotion) {
       setStageIndex(3);
-      setScore(88);
       return;
     }
 
     const interval = window.setInterval(() => {
       setStageIndex((current) => (current + 1) % stages.length);
-    }, 2200);
+    }, 2400);
 
     return () => window.clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (stage !== 'optimize') {
-      setScore(stage === 'diagnose' ? 0 : 62);
-      return;
-    }
-
-    let nextScore = 62;
-    const interval = window.setInterval(() => {
-      nextScore = Math.min(88, nextScore + 2);
-      setScore(nextScore);
-      if (nextScore >= 88) {
-        window.clearInterval(interval);
-      }
-    }, 120);
-
-    return () => window.clearInterval(interval);
-  }, [stage]);
-
-  const progress = useMemo(() => {
-    if (stage === 'diagnose') return 28;
-    if (stage === 'score') return 62;
-    if (stage === 'confirm') return 66;
-    return score;
-  }, [score, stage]);
-  const displayScore =
-    stage === 'diagnose' ? null : stage === 'optimize' ? score : 62;
+  const targetScore =
+    stage === 'diagnose' ? null : stage === 'optimize' ? 88 : 62;
 
   return (
     <div className="relative min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-white p-4 shadow-[0_32px_100px_rgba(2,8,23,0.28)] backdrop-blur sm:p-6 dark:border-white/10 dark:bg-zinc-950/95">
+      {showBorderBeam ? (
+        <BorderBeam
+          size={180}
+          duration={10}
+          borderWidth={1.5}
+          colorFrom="#38bdf8"
+          colorTo="#818cf8"
+          className="opacity-85"
+        />
+      ) : null}
+
       <style>{`
         @keyframes resumefit-scan-flow {
           0% { transform: translateY(0); opacity: 0; }
@@ -96,7 +86,7 @@ export function ResumeDemoAnimation({
         }
       `}</style>
 
-      <div className="mb-5 grid grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-1.5 sm:gap-2">
+      <div className="mb-5 grid grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr] items-center gap-1 sm:gap-2">
         {stages.map((item, index) => (
           <FragmentedFlowNode
             key={item}
@@ -108,31 +98,76 @@ export function ResumeDemoAnimation({
         ))}
       </div>
 
-      <div className="grid min-w-0 gap-5 md:grid-cols-[minmax(0,1fr)_7rem]">
-        <div className="relative rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-zinc-900">
+      <div className="grid min-w-0 items-center gap-5 md:grid-cols-[minmax(0,1fr)_8.75rem]">
+        <div className="relative min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-white/10 dark:bg-zinc-900">
           {stage === 'diagnose' ? (
-            <span className="resumefit-flow-motion absolute inset-x-5 top-20 h-0.5 animate-[resumefit-scan-flow_1.8s_ease-in-out_infinite] bg-blue-500 shadow-[0_0_18px_rgba(37,99,235,0.8)]" />
+            <span className="resumefit-flow-motion absolute inset-x-5 top-20 z-10 h-0.5 animate-[resumefit-scan-flow_1.8s_ease-in-out_infinite] bg-blue-500 shadow-[0_0_18px_rgba(37,99,235,0.8)]" />
           ) : null}
 
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <FileText className="size-4 text-blue-600" />
-              {copy.file}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <FileText className="size-4 shrink-0 text-blue-600" />
+              <span className="truncate">{copy.file}</span>
+              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-zinc-800 dark:text-slate-300">
+                {copy.exampleTag}
+              </span>
             </div>
             <StatusBadge stage={stage} copy={copy} />
           </div>
 
-          <div className="space-y-4">
-            <div>
-              <div className="mb-2 text-sm font-semibold">{copy.section}</div>
-              <div className="space-y-2">
-                <SkeletonLine width="83%" />
-                <SkeletonLine width="62%" />
-                <SkeletonLine width="76%" />
+          <div className="space-y-3.5">
+            <div className="rounded-md border border-slate-200/80 bg-slate-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/80">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  <span>{copy.section}</span>
+                  <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
+                    {copy.excerptLabel}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                    {copy.matchedLegend}
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 border-b-2 border-dashed border-rose-500" />
+                    {copy.missingLegend}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs leading-6 text-slate-700 dark:text-slate-300">
+                {copy.excerptParts.map((part, idx) =>
+                  part.matched ? (
+                    <mark
+                      key={idx}
+                      className="mx-0.5 rounded bg-emerald-100 px-1 py-0.5 font-medium text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300"
+                    >
+                      {part.text}
+                    </mark>
+                  ) : (
+                    <span key={idx}>{part.text}</span>
+                  )
+                )}
+              </p>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-slate-200/80 pt-2 text-xs dark:border-zinc-800">
+                {copy.missingKeywords.map((keyword) => (
+                  <span
+                    key={keyword}
+                    title={copy.missingNote}
+                    className="border-b-2 border-dashed border-rose-500 pb-0.5 font-medium text-rose-600 dark:text-rose-400"
+                  >
+                    {keyword}
+                  </span>
+                ))}
+                <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-600 dark:bg-rose-950/60 dark:text-rose-300">
+                  {copy.missingNote}
+                </span>
               </div>
             </div>
 
-            <div className="rounded-md bg-slate-50 p-4 dark:bg-zinc-950">
+            <div className="rounded-md bg-slate-50 p-3.5 dark:bg-zinc-950">
               <p
                 className={cn(
                   'text-sm text-slate-500',
@@ -143,7 +178,7 @@ export function ResumeDemoAnimation({
                 {copy.old}
               </p>
               {stage === 'optimize' ? (
-                <p className="resumefit-flow-motion mt-3 animate-[resumefit-reveal-flow_500ms_ease-out_forwards] text-sm font-medium text-green-700 dark:text-green-400">
+                <p className="resumefit-flow-motion mt-2.5 animate-[resumefit-reveal-flow_500ms_ease-out_forwards] text-sm font-medium text-green-700 dark:text-green-400">
                   {copy.next}
                 </p>
               ) : null}
@@ -155,7 +190,10 @@ export function ResumeDemoAnimation({
                   <Sparkles className="size-4" />
                   {copy.confirmTitle}
                 </div>
-                <button className="inline-flex h-9 items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white">
+                <button
+                  type="button"
+                  className="inline-flex h-9 items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-medium text-white"
+                >
                   {copy.optimize}
                 </button>
                 <MousePointerClick className="resumefit-flow-motion pointer-events-none absolute right-8 bottom-5 size-8 animate-[resumefit-click-flow_1.4s_ease-in-out_infinite] fill-white text-slate-950 drop-shadow-md dark:fill-zinc-950 dark:text-white" />
@@ -164,21 +202,17 @@ export function ResumeDemoAnimation({
           </div>
         </div>
 
-        <div className="flex items-center gap-4 md:flex-col">
-            <div className="relative h-40 w-4 shrink-0 overflow-hidden rounded-sm bg-slate-100 sm:h-48 sm:w-5 dark:bg-zinc-900">
-              <div
-              className="absolute inset-x-0 bottom-0 rounded-sm bg-gradient-to-t from-blue-700 via-blue-600 to-cyan-400 transition-all duration-700 ease-out"
-              style={{ height: `${progress}%` }}
-            />
-          </div>
-          <div className="min-w-24 text-center md:min-w-0">
-            <div className="text-4xl font-semibold text-blue-600 tabular-nums sm:text-5xl">
-              {displayScore ?? '--'}
-            </div>
-            <div className="text-muted-foreground mt-1 text-xs">
-              {copy.score}
-            </div>
-          </div>
+        <div className="flex items-center justify-center md:flex-col">
+          <ResumeScoreArcGauge
+            score={targetScore}
+            label={copy.score}
+            badge={copy.scoreExampleTag}
+            size={128}
+            strokeWidth={9}
+            animateOnView={false}
+            durationMs={950}
+            ariaLabel={`${copy.score} (${copy.exampleTag})`}
+          />
         </div>
       </div>
     </div>
@@ -200,22 +234,22 @@ function FragmentedFlowNode({
     <>
       <div
         className={cn(
-          'flex h-10 items-center justify-center gap-2 rounded-md border bg-white px-2 text-xs font-medium text-slate-500 transition dark:bg-zinc-950',
+          'flex h-9 min-w-0 items-center justify-center gap-1 rounded-md border bg-white px-1 text-[11px] font-medium text-slate-500 transition sm:h-10 sm:gap-2 sm:px-2 sm:text-xs dark:bg-zinc-950',
           active && 'border-blue-600 bg-blue-50 text-blue-700 shadow-sm',
           done && 'border-green-600 bg-green-50 text-green-700'
         )}
       >
         {done ? (
-          <Check className="size-4 shrink-0" />
+          <Check className="hidden size-3.5 shrink-0 sm:block sm:size-4" />
         ) : (
-          <ScanSearch className="size-4 shrink-0" />
+          <ScanSearch className="hidden size-3.5 shrink-0 sm:block sm:size-4" />
         )}
-        {label}
+        <span className="truncate">{label}</span>
       </div>
       {showArrow ? (
         <ArrowRight
           className={cn(
-            'size-4 text-slate-300 transition',
+            'size-3.5 shrink-0 text-slate-300 transition sm:size-4',
             (done || active) && 'text-blue-500'
           )}
         />
@@ -237,18 +271,14 @@ function StatusBadge({
       : 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300';
 
   return (
-    <span className={cn('rounded-full px-3 py-1 text-xs font-medium', tone)}>
+    <span
+      className={cn(
+        'shrink-0 rounded-full px-2.5 py-1 text-xs font-medium',
+        tone
+      )}
+    >
       {copy.badge[stage]}
     </span>
-  );
-}
-
-function SkeletonLine({ width }: { width: string }) {
-  return (
-    <div
-      className="h-2 rounded-full bg-slate-200 dark:bg-slate-700"
-      style={{ width }}
-    />
   );
 }
 
@@ -256,7 +286,26 @@ function getDemoCopy(locale: 'zh' | 'en') {
   if (locale === 'en') {
     return {
       file: 'my-resume.pdf',
+      exampleTag: 'Example',
+      scoreExampleTag: 'Example score',
       section: 'Experience',
+      excerptLabel: 'Example · JD Keywords',
+      matchedLegend: 'In resume',
+      missingLegend: 'Missing',
+      excerptParts: [
+        { text: 'Owned ', matched: false },
+        { text: 'Requirements', matched: true },
+        {
+          text: ' and workflow specs for an internal assistant, collaborating on ',
+          matched: false,
+        },
+        { text: 'LLM', matched: true },
+        { text: ' Q&A flows and ', matched: false },
+        { text: 'Data Analysis', matched: true },
+        { text: ' reviews.', matched: false },
+      ],
+      missingKeywords: ['A/B Testing', 'Prompt Eval'],
+      missingNote: 'Required by JD, missing in resume',
       score: 'Match score',
       old: 'Responsible for user growth campaigns',
       next: 'Led 3 growth campaigns, improving signup conversion by 18%',
@@ -279,7 +328,23 @@ function getDemoCopy(locale: 'zh' | 'en') {
 
   return {
     file: '我的简历.pdf',
+    exampleTag: '示例',
+    scoreExampleTag: '示例评分',
     section: '工作经历',
+    excerptLabel: '示例 · JD 关键词比对',
+    matchedLegend: '简历已有',
+    missingLegend: 'JD 缺失',
+    excerptParts: [
+      { text: '参与内部知识助手的', matched: false },
+      { text: '需求分析', matched: true },
+      { text: '与流程梳理，配合研发推进', matched: false },
+      { text: 'LLM', matched: true },
+      { text: '问答联调与日常', matched: false },
+      { text: '数据分析', matched: true },
+      { text: '复盘。', matched: false },
+    ],
+    missingKeywords: ['A/B 测试', 'Prompt 评测'],
+    missingNote: 'JD 要求，简历里没有',
     score: '匹配分',
     old: '负责用户增长活动',
     next: '主导 3 场增长活动，注册转化率提升 18%',

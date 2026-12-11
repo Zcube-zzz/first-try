@@ -1,0 +1,9 @@
+{
+  "label": "Illustrative example — no real person or employer",
+  "targetRole": "Data Analyst",
+  "jdText": "Use SQL for reporting and 数据分析. Explain findings clearly.",
+  "original": "Helped with reporting and used structured query language.\nLooked at data to understand recurring issues.\nPut findings into notes for the team to review.",
+  "rewritten": "Used SQL for reporting and 数据分析 (data analysis) to investigate recurring issues; documented findings for team review.",
+  "beforeScore": 61,
+  "afterScore": 67
+}

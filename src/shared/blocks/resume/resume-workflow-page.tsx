@@ -36,7 +36,6 @@ import type {
   ResumeLayoutTemplate,
   ResumeOptimizationChange,
   ResumeOptimizationResult,
-  ResumeSectionScores,
   ResumeSlot,
   ResumeVisualTheme,
 } from '@/shared/services/resume/types';
@@ -46,6 +45,10 @@ import {
 } from '@/shared/services/resume/visual-templates';
 
 import { ResumeDraftEditor } from './resume-draft-editor';
+import {
+  ResumeDimensionRadar,
+  ResumeScoreArcGauge,
+} from './resume-score-visuals';
 import { useResumeWorkflow } from './use-resume-workflow';
 
 export type ResumeWorkflowStep = 'upload' | 'diagnose' | 'optimize';
@@ -967,23 +970,25 @@ function DiagnosisResult({
           </div>
         </div>
       ) : null}
-      <div className="grid gap-6 md:grid-cols-[10rem_1fr]">
-        <div className="flex h-48 items-end gap-3 rounded-lg border bg-slate-50 p-4 dark:bg-zinc-900">
-          <div className="h-full w-8 rounded-full bg-slate-200 dark:bg-zinc-800">
-            <div
-              className="mt-auto w-full rounded-full bg-blue-600 transition-all"
-              style={{ height: `${diagnosis.score}%` }}
-            />
-          </div>
-          <div>
-            <div className="text-4xl font-semibold tabular-nums">
-              {diagnosis.score}
-            </div>
-            <div className="text-muted-foreground text-xs">/ 100</div>
-          </div>
+      <div className="grid gap-6 md:grid-cols-[12rem_1fr]">
+        <div className="flex flex-col items-center justify-center rounded-lg border bg-slate-50 p-4 dark:bg-zinc-900">
+          <ResumeScoreArcGauge
+            score={diagnosis.score}
+            label="/ 100"
+            size={144}
+            strokeWidth={11}
+            animateOnView
+            durationMs={950}
+            ariaLabel={`${copy.diagnosisTitle} ${diagnosis.score} / 100`}
+          />
         </div>
-        <div className="space-y-4">
-          <SectionScoreBars copy={copy} scores={diagnosis.sectionScores} />
+        <div className="min-w-0 space-y-4">
+          <ResumeDimensionRadar
+            scores={diagnosis.sectionScores}
+            title={copy.sectionScoreTitle}
+            locale={copy.locale}
+            labels={copy.sectionScoreLabels}
+          />
           <TagList label={copy.matched} items={diagnosis.keywordMatches} />
           <TagList label={copy.gaps} items={diagnosis.keywordGaps} muted />
         </div>
@@ -1115,59 +1120,6 @@ function KeywordGapDetails({
               {item.reason}
             </div>
             <div className="mt-1 leading-6">{item.evidence}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function SectionScoreBars({
-  copy,
-  scores,
-}: {
-  copy: WorkflowCopy;
-  scores: ResumeSectionScores;
-}) {
-  const items: Array<{
-    key: keyof ResumeSectionScores;
-    label: string;
-    value: number;
-  }> = [
-    {
-      key: 'keywords',
-      label: copy.sectionScoreLabels.keywords,
-      value: scores.keywords,
-    },
-    {
-      key: 'experience',
-      label: copy.sectionScoreLabels.experience,
-      value: scores.experience,
-    },
-    { key: 'ats', label: copy.sectionScoreLabels.ats, value: scores.ats },
-    {
-      key: 'readability',
-      label: copy.sectionScoreLabels.readability,
-      value: scores.readability,
-    },
-  ];
-
-  return (
-    <div className="space-y-3">
-      <div className="text-sm font-medium">{copy.sectionScoreTitle}</div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {items.map((item) => (
-          <div key={item.key} className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-muted-foreground">{item.label}</span>
-              <span className="font-medium tabular-nums">{item.value}</span>
-            </div>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-zinc-800">
-              <div
-                className="h-full rounded-full bg-blue-600"
-                style={{ width: `${item.value}%` }}
-              />
-            </div>
           </div>
         ))}
       </div>
