@@ -27,8 +27,10 @@ interface ResumeModelConfig {
 
 interface ChatCompletionResponse {
   choices?: Array<{
+    finish_reason?: string;
     message?: {
       content?: string;
+      reasoning_content?: string;
     };
   }>;
 }
@@ -143,9 +145,20 @@ async function callResumeModel(
     }
 
     const payload = (await response.json()) as ChatCompletionResponse;
-    const content = payload.choices?.[0]?.message?.content;
+    const choice = payload.choices?.[0];
+    const content = choice?.message?.content;
+    console.info(
+      `[resume-model] task=${task} finish=${choice?.finish_reason ?? 'unknown'} contentChars=${content?.length ?? 0} reasoningChars=${choice?.message?.reasoning_content?.length ?? 0} elapsed=${Date.now() - startedAt}ms`
+    );
     if (!content) {
-      throw new Error('Resume model returned empty content');
+      throw new Error(
+        `Resume model returned empty content finish=${choice?.finish_reason ?? 'unknown'}`
+      );
+    }
+    if (choice?.finish_reason === 'length') {
+      throw new Error(
+        `Resume model truncated finish=length chars=${content.length}`
+      );
     }
 
     return content;
@@ -371,9 +384,11 @@ export async function runResumeDiagnosis(
       ? 'timeout'
       : /failed: (\d+)/.test(message)
         ? `http-${message.match(/failed: (\d+)/)?.[1]}`
-        : /empty/i.test(message)
-          ? 'empty-content'
-          : 'parse-or-other';
+        : /truncated/i.test(message)
+          ? `truncated-${message.match(/chars=(\d+)/)?.[1] ?? '?'}`
+          : /empty/i.test(message)
+            ? `empty-${message.match(/finish=(\S+)/)?.[1] ?? '?'}`
+            : 'parse-or-other';
     return {
       ...createDeterministicDiagnosis(input),
       generationStatus: 'fallback',
