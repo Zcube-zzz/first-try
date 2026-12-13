@@ -62,44 +62,87 @@ function chatCompletionsUrl(baseUrl: string) {
 
 async function callResumeModel(
   prompt: string,
-  responseFormat?: ReturnType<typeof resumeOptimizationResponseFormat>
+  responseFormat?: ReturnType<typeof resumeOptimizationResponseFormat>,
+  options?: { task?: 'diagnosis' | 'optimization'; maxTokens?: number }
 ) {
   const config = getResumeModelConfig();
   if (!config) {
     return null;
   }
 
-  const response = await fetch(chatCompletionsUrl(config.baseUrl), {
-    signal: AbortSignal.timeout(85000),
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: config.model,
-      messages: [
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-      temperature: 0.2,
-      ...(responseFormat ? { response_format: responseFormat } : {}),
-    }),
-  });
+  // Netlify synchronous functions are killed at ~30s. Keep the upstream
+  // budget well inside that so callers can return the deterministic
+  // fallback instead of a platform 500.
+  const timeoutMs = Math.min(
+    24000,
+    Math.max(
+      5000,
+      Number(process.env.RESUMEFIT_MODEL_TIMEOUT_MS) || 20000
+    )
+  );
+  const startedAt = Date.now();
+  const task = options?.task ?? 'diagnosis';
+  const isTeleAi = config.baseUrl.includes('teleai.com.cn');
 
-  if (!response.ok) {
-    throw new Error('Resume model request failed');
+  const attempt = async (disableThinking: boolean) => {
+    const remaining = timeoutMs - (Date.now() - startedAt);
+    if (remaining <= 1000) {
+      throw new Error('Resume model deadline exceeded');
+    }
+    return fetch(chatCompletionsUrl(config.baseUrl), {
+      signal: AbortSignal.timeout(remaining),
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: config.model,
+        messages: [
+          {
+            role: 'user',
+            content: prompt,
+          },
+        ],
+        temperature: 0.2,
+        max_tokens: options?.maxTokens ?? 1000,
+        ...(disableThinking ? { enable_thinking: false } : {}),
+        ...(responseFormat ? { response_format: responseFormat } : {}),
+      }),
+    });
+  };
+
+  try {
+    let response = await attempt(isTeleAi);
+    if (!response.ok && isTeleAi && response.status === 400) {
+      // Provider may reject enable_thinking; retry once without it.
+      console.warn(
+        `[resume-model] task=${task} model=${config.model} status=400 retrying without enable_thinking elapsed=${Date.now() - startedAt}ms`
+      );
+      response = await attempt(false);
+    }
+
+    console.info(
+      `[resume-model] task=${task} model=${config.model} status=${response.status} elapsed=${Date.now() - startedAt}ms`
+    );
+
+    if (!response.ok) {
+      throw new Error(`Resume model request failed: ${response.status}`);
+    }
+
+    const payload = (await response.json()) as ChatCompletionResponse;
+    const content = payload.choices?.[0]?.message?.content;
+    if (!content) {
+      throw new Error('Resume model returned empty content');
+    }
+
+    return content;
+  } catch (error) {
+    console.warn(
+      `[resume-model] task=${task} model=${config.model} failed elapsed=${Date.now() - startedAt}ms error=${error instanceof Error ? error.name : 'unknown'}`
+    );
+    throw error;
   }
-
-  const payload = (await response.json()) as ChatCompletionResponse;
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error('Resume model returned empty content');
-  }
-
-  return content;
 }
 
 function fallbackOptimization(
@@ -286,7 +329,11 @@ export async function runResumeDiagnosis(
   input: ResumeRequestContext
 ): Promise<ResumeDiagnosis> {
   try {
-    const content = await callResumeModel(buildDiagnosisPrompt(input));
+    const content = await callResumeModel(
+      buildDiagnosisPrompt(input),
+      undefined,
+      { task: 'diagnosis', maxTokens: 1000 }
+    );
 
     if (!content) {
       return createDeterministicDiagnosis(input);
@@ -319,7 +366,8 @@ export async function runResumeOptimization(
   try {
     const content = await callResumeModel(
       buildOptimizationPrompt(prepared),
-      resumeOptimizationResponseFormat(prepared)
+      resumeOptimizationResponseFormat(prepared),
+      { task: 'optimization', maxTokens: 2500 }
     );
     if (!content) return fallbackOptimization(prepared);
     const value = resumeOptimizationModelSchema(prepared).parse(
