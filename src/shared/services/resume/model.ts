@@ -46,11 +46,23 @@ function getResumeModelConfig(): ResumeModelConfig | null {
       process.env.EVOLINK_BASE_URL ||
       process.env.OPENROUTER_BASE_URL ||
       'https://openrouter.ai/api/v1',
-    model:
+    model: normalizeModelName(
       process.env.EVOLINK_FREE_MODEL ||
-      process.env.RESUMEFIT_FREE_MODEL ||
-      'openai/gpt-4o-mini',
+        process.env.RESUMEFIT_FREE_MODEL ||
+        'openai/gpt-4o-mini'
+    ),
   };
+}
+
+// TeleAI model ids are case-sensitive (e.g. Xing4.1-Preview); env vars
+// are often set lowercase, which the upstream rejects/hangs on.
+function normalizeModelName(model: string) {
+  const known: Record<string, string> = {
+    'xing4.1-preview': 'Xing4.1-Preview',
+    'xing4.0-29b-a4b': 'Xing4.0-29B-A4B',
+    'xing4.0-29b-intent': 'Xing4.0-29B-Intent',
+  };
+  return known[model.toLowerCase()] ?? model;
 }
 
 function chatCompletionsUrl(baseUrl: string) {
