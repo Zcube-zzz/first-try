@@ -67,6 +67,26 @@ function normalizeModelName(model: string) {
   return known[model.toLowerCase()] ?? model;
 }
 
+// TeleAI (China Telecom) free quota: huge but slow, so it runs in a
+// Netlify Background Function as the deep diagnosis, while the sync
+// path uses a fast model. Credentials live in separate env vars so
+// switching the sync provider never clobbers them.
+function getTeleAiModelConfig(): ResumeModelConfig | null {
+  const apiKey = process.env.TELEAI_API_KEY;
+  if (!apiKey) {
+    return null;
+  }
+  return {
+    apiKey,
+    baseUrl: process.env.TELEAI_BASE_URL || 'https://api-maas.teleai.com.cn/v1',
+    model: normalizeModelName(process.env.TELEAI_MODEL || 'Xing4.1-Preview'),
+  };
+}
+
+export function hasTeleAiConfig() {
+  return Boolean(process.env.TELEAI_API_KEY);
+}
+
 function chatCompletionsUrl(baseUrl: string) {
   const url = new URL(baseUrl);
   const prefix = url.pathname.replace(/\/+$/, '') || '/v1';
@@ -77,9 +97,14 @@ function chatCompletionsUrl(baseUrl: string) {
 async function callResumeModel(
   prompt: string,
   responseFormat?: ReturnType<typeof resumeOptimizationResponseFormat>,
-  options?: { task?: 'diagnosis' | 'optimization'; maxTokens?: number }
+  options?: {
+    task?: 'diagnosis' | 'optimization';
+    maxTokens?: number;
+    config?: ResumeModelConfig | null;
+    timeoutMs?: number;
+  }
 ) {
-  const config = getResumeModelConfig();
+  const config = options?.config ?? getResumeModelConfig();
   if (!config) {
     return null;
   }
@@ -87,13 +112,15 @@ async function callResumeModel(
   // Netlify synchronous functions are killed at ~30s. Keep the upstream
   // budget well inside that so callers can return the deterministic
   // fallback instead of a platform 500.
-  const timeoutMs = Math.min(
-    24000,
-    Math.max(
-      5000,
-      Number(process.env.RESUMEFIT_MODEL_TIMEOUT_MS) || 23000
-    )
-  );
+  const timeoutMs =
+    options?.timeoutMs ??
+    Math.min(
+      24000,
+      Math.max(
+        5000,
+        Number(process.env.RESUMEFIT_MODEL_TIMEOUT_MS) || 23000
+      )
+    );
   const startedAt = Date.now();
   const task = options?.task ?? 'diagnosis';
   const isTeleAi = config.baseUrl.includes('teleai.com.cn');
@@ -394,6 +421,56 @@ export async function runResumeDiagnosis(
       ...createDeterministicDiagnosis(input),
       generationStatus: 'fallback',
       generationNote: `${reason}-${Date.now() - startedAt}ms`,
+    } as ResumeDiagnosis;
+  }
+}
+
+// Deep diagnosis on TeleAI free quota. Runs inside a Netlify
+// Background Function (15-min limit), so it can afford the full
+// prompt and a generous output budget that the sync path cannot.
+export async function runDeepDiagnosis(
+  input: ResumeRequestContext
+): Promise<ResumeDiagnosis> {
+  const startedAt = Date.now();
+  const config = getTeleAiModelConfig();
+  if (!config) {
+    return {
+      ...createDeterministicDiagnosis(input),
+      generationStatus: 'fallback',
+      generationNote: 'deep-no-teleai-config',
+    } as ResumeDiagnosis;
+  }
+  try {
+    const content = await callResumeModel(buildDiagnosisPrompt(input), undefined, {
+      task: 'diagnosis',
+      maxTokens: 2000,
+      config,
+      timeoutMs: Math.min(
+        12 * 60 * 1000,
+        Math.max(60000, Number(process.env.TELEAI_TIMEOUT_MS) || 10 * 60 * 1000)
+      ),
+    });
+    if (!content) {
+      throw new Error('Resume model returned empty content');
+    }
+    return {
+      ...normalizeDiagnosis(
+        parseModelJson<Partial<ResumeDiagnosis>>(content),
+        input
+      ),
+      generationStatus: 'success',
+      generationNote: `deep-teleai-ok-${Date.now() - startedAt}ms`,
+    } as ResumeDiagnosis;
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'unknown';
+    const message = error instanceof Error ? error.message : '';
+    console.warn(
+      `[deep-diagnosis] failed elapsed=${Date.now() - startedAt}ms error=${name}`
+    );
+    return {
+      ...createDeterministicDiagnosis(input),
+      generationStatus: 'fallback',
+      generationNote: `deep-failed-${Date.now() - startedAt}ms`,
     } as ResumeDiagnosis;
   }
 }

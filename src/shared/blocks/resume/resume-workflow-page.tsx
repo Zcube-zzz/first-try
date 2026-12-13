@@ -112,6 +112,7 @@ export function ResumeWorkflowPage({
     visualThemeId,
     warnings,
     diagnosis,
+    deepDiagnosisStatus,
     optimization,
     error,
     busy,
@@ -279,6 +280,7 @@ export function ResumeWorkflowPage({
                 canDiagnose={canDiagnose}
                 copy={copy}
                 diagnosis={diagnosis}
+                deepDiagnosisStatus={deepDiagnosisStatus}
                 error={error}
                 extractionConfidence={extractionConfidence}
                 hasResume={hasResume}
@@ -581,6 +583,7 @@ function DiagnosePanel({
   canDiagnose,
   copy,
   diagnosis,
+  deepDiagnosisStatus,
   error,
   extractionConfidence,
   hasResume,
@@ -599,6 +602,7 @@ function DiagnosePanel({
   canDiagnose: boolean;
   copy: WorkflowCopy;
   diagnosis: ResumeDiagnosis | null;
+  deepDiagnosisStatus: 'idle' | 'running' | 'done' | 'failed';
   error: string;
   extractionConfidence: number | null;
   hasResume: boolean;
@@ -654,6 +658,25 @@ function DiagnosePanel({
         </Button>
       </Panel>
 
+      {deepDiagnosisStatus === 'running' ? (
+        <Message
+          tone="info"
+          messages={[
+            copy.locale === 'zh'
+              ? '深度诊断生成中（后台模型约需 1 分钟），完成后会自动更新下方结果。'
+              : 'Deep diagnosis is running in the background (about a minute); the result below will update automatically.',
+          ]}
+        />
+      ) : deepDiagnosisStatus === 'done' ? (
+        <Message
+          tone="info"
+          messages={[
+            copy.locale === 'zh'
+              ? '深度诊断已完成，下方为深度诊断结果。'
+              : 'Deep diagnosis complete; showing the deep result below.',
+          ]}
+        />
+      ) : null}
       {diagnosis ? (
         <DiagnosisResult
           copy={copy}
@@ -1986,7 +2009,7 @@ function Message({
   tone,
   messages,
 }: {
-  tone: 'warning' | 'error';
+  tone: 'warning' | 'error' | 'info';
   messages: string[];
 }) {
   return (
@@ -1995,7 +2018,9 @@ function Message({
         'flex gap-2 rounded-md border p-3 text-sm',
         tone === 'error'
           ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-100'
-          : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100'
+          : tone === 'info'
+            ? 'border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100'
+            : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100'
       )}
     >
       <AlertCircle className="mt-0.5 size-4 shrink-0" />

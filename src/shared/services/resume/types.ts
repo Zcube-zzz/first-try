@@ -106,6 +106,8 @@ export interface ResumeConfirmationItem {
 }
 
 export interface ResumeDiagnosis {
+  generationStatus?: 'success' | 'fallback';
+  generationNote?: string;
   score: number;
   level: ResumeMatchLevel;
   summary: string;

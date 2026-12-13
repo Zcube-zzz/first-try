@@ -62,6 +62,12 @@ export function useResumeWorkflow(
   );
   const [warnings, setWarnings] = useState<string[]>([]);
   const [diagnosis, setDiagnosis] = useState<ResumeDiagnosis | null>(null);
+  // Async TeleAI deep diagnosis: runs in background after the fast sync
+  // result is shown, then replaces it when ready.
+  const [deepDiagnosisStatus, setDeepDiagnosisStatus] = useState<
+    'idle' | 'running' | 'done' | 'failed'
+  >('idle');
+  const deepEpoch = useRef(0);
   const [optimization, setOptimization] =
     useState<ResumeOptimizationResult | null>(null);
   const [editor, setEditorState] = useState<ResumeEditorState>(
@@ -210,6 +216,7 @@ export function useResumeWorkflow(
     visualThemeId,
     warnings,
     diagnosis,
+    deepDiagnosisStatus,
     optimization,
     editor,
     parseBlocked,
@@ -224,6 +231,8 @@ export function useResumeWorkflow(
   }, []);
 
   function invalidateContext() {
+    deepEpoch.current += 1;
+    setDeepDiagnosisStatus('idle');
     cancelWork();
     setDiagnosis(null);
     setOptimization(null);
@@ -499,6 +508,52 @@ export function useResumeWorkflow(
   const hasTarget = targetRole.trim().length > 0 || jdText.trim().length > 0;
   const canDiagnose = hydrated && hasResume && hasTarget && !parseBlocked;
 
+  async function startDeepDiagnosis(payload: Record<string, unknown>) {
+    const epoch = ++deepEpoch.current;
+    setDeepDiagnosisStatus('running');
+    try {
+      const startResponse = await fetch('/api/resume/diagnose/deep', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const startPayload = await startResponse.json();
+      const jobId = startPayload?.data?.jobId;
+      if (!jobId || startPayload?.data?.status !== 'pending') {
+        if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
+        return;
+      }
+      const deadline = Date.now() + 8 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 5000));
+        if (epoch !== deepEpoch.current) return;
+        const statusResponse = await fetch(
+          `/api/resume/diagnose/deep?jobId=${jobId}`
+        );
+        const statusPayload = await statusResponse.json();
+        const job = statusPayload?.data;
+        if (job?.status === 'done' && job.diagnosis) {
+          if (epoch !== deepEpoch.current) return;
+          if (job.diagnosis.generationStatus === 'success') {
+            setDiagnosis(job.diagnosis);
+            setDeepDiagnosisStatus('done');
+          } else {
+            // Deep model fell back; keep the fast sync result.
+            setDeepDiagnosisStatus('failed');
+          }
+          return;
+        }
+        if (job?.status === 'failed' || job?.status === 'not-found') {
+          if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
+          return;
+        }
+      }
+      if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
+    } catch {
+      if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
+    }
+  }
+
   async function runDiagnosis() {
     if (!canDiagnose) return;
     const operation = begin('diagnose');
@@ -519,6 +574,14 @@ export function useResumeWorkflow(
       );
       if (operation.epoch !== requestEpoch.current) return;
       setDiagnosis(result);
+      void startDeepDiagnosis({
+        resumeText,
+        targetRole,
+        jdText,
+        templateId,
+        styleId,
+        locale,
+      });
       trackResumeEvent('resume_diagnosis_completed', {
         locale,
         scoreBand:
@@ -724,6 +787,7 @@ export function useResumeWorkflow(
     visualThemeId,
     warnings,
     diagnosis,
+    deepDiagnosisStatus,
     optimization,
     editor,
     error,
