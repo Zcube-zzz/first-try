@@ -1,9 +1,9 @@
 {
   "label": "Illustrative example — no real person or employer",
-  "targetRole": "Data Analyst",
-  "jdText": "Use SQL for reporting and 数据分析. Explain findings clearly.",
-  "original": "Helped with reporting and used structured query language.\nLooked at data to understand recurring issues.\nPut findings into notes for the team to review.",
-  "rewritten": "Used SQL for reporting and 数据分析 (data analysis) to investigate recurring issues; documented findings for team review.",
-  "beforeScore": 61,
-  "afterScore": 67
+  "targetRole": "数据分析师",
+  "jdText": "使用 SQL 和 Python 做数据分析，搭建指标看板，设计 A/B测试 提升转化率。",
+  "original": "2022.07 – 至今　虚构科技有限公司　数据分析助理\n负责日常数据的整理和统计，配合同事做一些 SQL 取数，再把结果汇总到表格里发给大家。\n参与过会员复购的数据分析，用 Python 跑过一些脚本，看了不少数据，发现了一些问题，也写了相应的总结文档。\n搭建了 12 张核心指标看板，覆盖订单、用户与流量数据，业务同事每天都会打开查看。\n工作认真负责，具备良好的沟通能力和团队合作精神，能够承受较大的工作压力，乐于学习新的知识和工具。\n熟悉 Excel 和常用办公软件，对数据比较敏感，做事细致耐心，有较强的执行力和责任心。",
+  "rewritten": "2022.07 – 至今　虚构科技有限公司　数据分析助理\n搭建了 12 张核心指标看板，覆盖订单、用户与流量数据，业务同事每天都会打开查看。\n使用 SQL 拉取订单、用户与流量数据，自动化日常取数流程，把周报制作时间从 6 小时缩短到 1 小时。\n通过漏斗分析定位下单流程的流失环节，推动产品团队优化结算页，下单转化率从 3.8% 提升到 4.5%。\n用 Python（pandas）清洗 18 个月共 120 万条交易记录，构建 RFM 特征预测复购概率，运营定向发放优惠券后复购率提升约 6%。\n熟练使用 Excel 数据透视表和 Tableau 制作可视化图表，能把分析结论整理成清晰的汇报材料。",
+  "beforeScore": 68,
+  "afterScore": 85
 }

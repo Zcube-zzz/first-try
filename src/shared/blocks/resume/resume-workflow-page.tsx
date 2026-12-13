@@ -1,13 +1,18 @@
 'use client';
 
-import { ChangeEvent, FormEvent, useMemo, useState } from 'react';
+import {
+  FormEvent,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
   Loader2,
   SearchCheck,
-  UploadCloud,
   WandSparkles,
 } from 'lucide-react';
 
@@ -25,6 +30,7 @@ import { Textarea } from '@/shared/components/ui/textarea';
 import { cn } from '@/shared/lib/utils';
 import { trackResumeEvent } from '@/shared/services/resume/analytics';
 import { formatResumeSlotLabels } from '@/shared/services/resume/draft';
+import { editorText } from '@/shared/services/resume/editor';
 import {
   getResumeTemplate,
   RESUME_REWRITE_STYLES,
@@ -44,7 +50,32 @@ import {
   RESUME_VISUAL_THEMES,
 } from '@/shared/services/resume/visual-templates';
 
+import {
+  getImportCopy,
+  importPastedFile,
+  ResumeImportDropzone,
+  ResumeImportFlow,
+  type ImportRunner,
+  type ResumeImportSnapshot,
+} from './import';
+import {
+  buildDiagnosisMarkdown,
+  buildDiagnosisShareText,
+  downloadTextFile,
+  sanitizeFilename,
+  shareOrCopyText,
+} from './result-export';
 import { ResumeDraftEditor } from './resume-draft-editor';
+import {
+  clearResumeHistory,
+  deleteResumeHistoryEntry,
+  getResumeHistoryServerSnapshot,
+  getResumeHistorySnapshot,
+  saveResumeHistoryEntry,
+  subscribeResumeHistory,
+  type ResumeHistoryEntry,
+} from './resume-history';
+import { BeforeAfterDiff, ResumeHistoryPanel } from './resume-history-diff';
 import {
   ResumeDimensionRadar,
   ResumeScoreArcGauge,
@@ -72,7 +103,6 @@ export function ResumeWorkflowPage({
   const workflow = useResumeWorkflow(normalizedLocale, initialStep);
   const {
     resumeText,
-    fileName,
     extractionConfidence,
     targetRole,
     jdText,
@@ -96,10 +126,70 @@ export function ResumeWorkflowPage({
     updateLayoutTemplate,
     updateVisualTheme,
     parseFile,
+    startImport,
+    confirmImport,
+    dismissImport,
+    pasteInsteadOfImport,
     runDiagnosis,
     runOptimization,
     fillDemo,
   } = workflow;
+  const historyEntries = useSyncExternalStore(
+    subscribeResumeHistory,
+    getResumeHistorySnapshot,
+    getResumeHistoryServerSnapshot
+  );
+
+  useEffect(() => {
+    if (!resumeText.trim()) return;
+    if (!optimization && !diagnosis) return;
+    const optimizedText =
+      workflow.editor.paragraphs.length > 0
+        ? editorText(workflow.editor)
+        : optimization?.rewrittenResume;
+    saveResumeHistoryEntry({
+      targetRole,
+      score: diagnosis?.score,
+      originalResume: resumeText,
+      optimizedResume: optimizedText,
+      summary: optimization?.summary || diagnosis?.summary,
+    });
+  }, [diagnosis, optimization, resumeText, targetRole, workflow.editor]);
+
+  function handleRestoreHistory(entry: ResumeHistoryEntry) {
+    updateResumeText(entry.originalResume);
+    if (entry.targetRole) {
+      updateTargetRole(entry.targetRole);
+    }
+  }
+  const importFlow = useMemo<ImportFlow>(
+    () => ({
+      snapshot: workflow.importSnapshot,
+      runner: workflow.importRunner,
+      confirmLabel:
+        initialStep === 'upload'
+          ? normalizedLocale === 'zh'
+            ? '确认内容，开始诊断'
+            : 'Confirm and start the diagnosis'
+          : normalizedLocale === 'zh'
+            ? '使用这份内容'
+            : 'Use this text',
+      onFile: startImport,
+      onConfirm: confirmImport,
+      onDismiss: dismissImport,
+      onPasteInstead: pasteInsteadOfImport,
+    }),
+    [
+      initialStep,
+      normalizedLocale,
+      workflow.importSnapshot,
+      workflow.importRunner,
+      startImport,
+      confirmImport,
+      dismissImport,
+      pasteInsteadOfImport,
+    ]
+  );
   const templateItems = useMemo(
     () => localizeChoices(RESUME_TEMPLATES, normalizedLocale, 'template'),
     [normalizedLocale]
@@ -166,24 +256,24 @@ export function ResumeWorkflowPage({
             ) : null}
             {initialStep === 'upload' ? (
               <UploadPanel
+                importFlow={importFlow}
                 onFillDemo={fillDemo}
                 onContinue={workflow.continueToDiagnosis}
                 busy={busy}
                 copy={copy}
                 error={error}
                 extractionConfidence={extractionConfidence}
-                fileName={fileName}
                 hasResume={hasResume}
                 locale={normalizedLocale}
                 resumeText={resumeText}
                 warnings={warnings}
-                onParseFile={parseFile}
                 onResumeTextChange={updateResumeText}
               />
             ) : null}
 
             {initialStep === 'diagnose' ? (
               <DiagnosePanel
+                importFlow={importFlow}
                 onFillDemo={fillDemo}
                 busy={busy}
                 canDiagnose={canDiagnose}
@@ -191,14 +281,12 @@ export function ResumeWorkflowPage({
                 diagnosis={diagnosis}
                 error={error}
                 extractionConfidence={extractionConfidence}
-                fileName={fileName}
                 hasResume={hasResume}
                 jdText={jdText}
                 resumeText={resumeText}
                 targetRole={targetRole}
                 warnings={warnings}
                 onJdTextChange={updateJdText}
-                onParseFile={parseFile}
                 onResumeTextChange={updateResumeText}
                 onRunDiagnosis={runDiagnosis}
                 onTargetRoleChange={updateTargetRole}
@@ -207,13 +295,13 @@ export function ResumeWorkflowPage({
 
             {initialStep === 'optimize' ? (
               <OptimizePanel
+                importFlow={importFlow}
                 onFillDemo={fillDemo}
                 busy={busy}
                 canOptimize={canOptimize}
                 copy={copy}
                 error={error}
                 extractionConfidence={extractionConfidence}
-                fileName={fileName}
                 hasResume={hasResume}
                 jdText={jdText}
                 optimization={optimization}
@@ -230,7 +318,6 @@ export function ResumeWorkflowPage({
                 warnings={warnings}
                 onJdTextChange={updateJdText}
                 onLayoutTemplateChange={updateLayoutTemplate}
-                onParseFile={parseFile}
                 onResumeTextChange={updateResumeText}
                 onRunOptimization={() => void runOptimization()}
                 onStyleChange={updateStyle}
@@ -267,6 +354,11 @@ export function ResumeWorkflowPage({
                     void runOptimization(id, override)
                   }
                 />
+                <BeforeAfterDiff
+                  original={resumeText}
+                  optimized={editorText(workflow.editor)}
+                  locale={normalizedLocale}
+                />
                 {optimization ? (
                   <>
                     <OptimizationChanges
@@ -293,6 +385,17 @@ export function ResumeWorkflowPage({
                 ) : null}
               </Panel>
             ) : null}
+            <ResumeHistoryPanel
+              entries={historyEntries}
+              locale={normalizedLocale}
+              onRestore={handleRestoreHistory}
+              onDelete={(id) => {
+                deleteResumeHistoryEntry(id);
+              }}
+              onClear={() => {
+                clearResumeHistory();
+              }}
+            />
           </div>
         </div>
       </div>
@@ -430,27 +533,25 @@ function UploadPanel({
   copy,
   error,
   extractionConfidence,
-  fileName,
   hasResume,
   locale,
   resumeText,
   warnings,
   onFillDemo,
-  onParseFile,
   onResumeTextChange,
+  importFlow,
 }: {
   onContinue: () => void;
   busy: 'parse' | 'diagnose' | 'optimize' | null;
   copy: WorkflowCopy;
   error: string;
+  importFlow: ImportFlow;
   extractionConfidence: number | null;
-  fileName: string;
   hasResume: boolean;
   locale: 'zh' | 'en';
   resumeText: string;
   warnings: string[];
   onFillDemo: () => void;
-  onParseFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onResumeTextChange: (value: string) => void;
 }) {
   return (
@@ -460,11 +561,10 @@ function UploadPanel({
         busy={busy}
         copy={copy}
         extractionConfidence={extractionConfidence}
-        fileName={fileName}
         locale={locale}
         resumeText={resumeText}
         warnings={warnings}
-        onParseFile={onParseFile}
+        importFlow={importFlow}
         onResumeTextChange={onResumeTextChange}
       />
       {error ? <Message tone="error" messages={[error]} /> : null}
@@ -483,7 +583,6 @@ function DiagnosePanel({
   diagnosis,
   error,
   extractionConfidence,
-  fileName,
   hasResume,
   jdText,
   resumeText,
@@ -491,10 +590,10 @@ function DiagnosePanel({
   warnings,
   onJdTextChange,
   onFillDemo,
-  onParseFile,
   onResumeTextChange,
   onRunDiagnosis,
   onTargetRoleChange,
+  importFlow,
 }: {
   busy: 'parse' | 'diagnose' | 'optimize' | null;
   canDiagnose: boolean;
@@ -502,7 +601,6 @@ function DiagnosePanel({
   diagnosis: ResumeDiagnosis | null;
   error: string;
   extractionConfidence: number | null;
-  fileName: string;
   hasResume: boolean;
   jdText: string;
   resumeText: string;
@@ -510,10 +608,10 @@ function DiagnosePanel({
   warnings: string[];
   onJdTextChange: (value: string) => void;
   onFillDemo: () => void;
-  onParseFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onResumeTextChange: (value: string) => void;
   onRunDiagnosis: () => void;
   onTargetRoleChange: (value: string) => void;
+  importFlow: ImportFlow;
 }) {
   return (
     <>
@@ -526,12 +624,11 @@ function DiagnosePanel({
           busy={busy}
           copy={copy}
           extractionConfidence={extractionConfidence}
-          fileName={fileName}
           locale={copy.locale}
           resumeText={resumeText}
           warnings={warnings}
           compact={hasResume}
-          onParseFile={onParseFile}
+          importFlow={importFlow}
           onResumeTextChange={onResumeTextChange}
         />
         <TargetFields
@@ -557,7 +654,13 @@ function DiagnosePanel({
         </Button>
       </Panel>
 
-      {diagnosis ? <DiagnosisResult copy={copy} diagnosis={diagnosis} /> : null}
+      {diagnosis ? (
+        <DiagnosisResult
+          copy={copy}
+          diagnosis={diagnosis}
+          targetRole={targetRole}
+        />
+      ) : null}
     </>
   );
 }
@@ -568,7 +671,6 @@ function OptimizePanel({
   copy,
   error,
   extractionConfidence,
-  fileName,
   hasResume,
   jdText,
   layoutTemplateId,
@@ -586,20 +688,19 @@ function OptimizePanel({
   onJdTextChange,
   onLayoutTemplateChange,
   onFillDemo,
-  onParseFile,
   onResumeTextChange,
   onRunOptimization,
   onStyleChange,
   onTargetRoleChange,
   onTemplateChange,
   onVisualThemeChange,
+  importFlow,
 }: {
   busy: 'parse' | 'diagnose' | 'optimize' | null;
   canOptimize: boolean;
   copy: WorkflowCopy;
   error: string;
   extractionConfidence: number | null;
-  fileName: string;
   hasResume: boolean;
   jdText: string;
   layoutTemplateId: string;
@@ -617,13 +718,13 @@ function OptimizePanel({
   onJdTextChange: (value: string) => void;
   onLayoutTemplateChange: (value: string) => void;
   onFillDemo: () => void;
-  onParseFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onResumeTextChange: (value: string) => void;
   onRunOptimization: () => void;
   onStyleChange: (value: string) => void;
   onTargetRoleChange: (value: string) => void;
   onTemplateChange: (value: string) => void;
   onVisualThemeChange: (value: string) => void;
+  importFlow: ImportFlow;
 }) {
   const selectedLayoutTemplate =
     layoutTemplateItems.find((item) => item.id === layoutTemplateId) ??
@@ -661,12 +762,11 @@ function OptimizePanel({
           busy={busy}
           copy={copy}
           extractionConfidence={extractionConfidence}
-          fileName={fileName}
           locale={copy.locale}
           resumeText={resumeText}
           warnings={warnings}
           compact={hasResume}
-          onParseFile={onParseFile}
+          importFlow={importFlow}
           onResumeTextChange={onResumeTextChange}
         />
         <TargetFields
@@ -788,32 +888,115 @@ function RecommendationItem({
   );
 }
 
+function SampleResumeRow({
+  locale,
+  disabled,
+  onFile,
+}: {
+  locale: 'zh' | 'en';
+  disabled: boolean;
+  onFile: (file: File) => void;
+}) {
+  const importCopy = getImportCopy(locale);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function open(name: string, key: string) {
+    if (disabled || loading) return;
+    setLoading(key);
+    setError(null);
+    try {
+      const response = await fetch(`/samples/${name}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      onFile(new File([blob], name, { type: 'application/pdf' }));
+    } catch {
+      setError(importCopy.sampleError);
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  const button =
+    'inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground text-xs">{importCopy.trySample}</span>
+        <button
+          type="button"
+          disabled={disabled || Boolean(loading)}
+          onClick={() => void open('sample-resume-text.pdf', 'text')}
+          className={`${button} border-blue-200 bg-blue-50/60 text-blue-800 hover:bg-blue-100 dark:border-blue-500/30 dark:bg-blue-950/30 dark:text-blue-200 dark:hover:bg-blue-950/60`}
+        >
+          {loading === 'text' ? importCopy.sampleLoading : importCopy.sampleText}
+        </button>
+        <button
+          type="button"
+          disabled={disabled || Boolean(loading)}
+          onClick={() => void open('sample-resume-scanned.pdf', 'scan')}
+          className={`${button} border-amber-200 bg-amber-50/60 text-amber-800 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-950/60`}
+        >
+          {loading === 'scan' ? importCopy.sampleLoading : importCopy.sampleScan}
+        </button>
+        <span className="text-muted-foreground text-xs">{importCopy.sampleNote}</span>
+      </div>
+      {error && (
+        <p role="alert" className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ImportFlow = {
+  snapshot: ResumeImportSnapshot | null;
+  runner: ImportRunner | null;
+  confirmLabel: string;
+  onFile: (file: File) => void;
+  onConfirm: () => void;
+  onDismiss: () => void;
+  onPasteInstead: () => void;
+};
+
 function ResumeInput({
   busy,
   compact = false,
   copy,
   extractionConfidence,
-  fileName,
   resumeText,
   warnings,
+  importFlow,
   onFillDemo,
-  onParseFile,
   onResumeTextChange,
 }: {
   busy: 'parse' | 'diagnose' | 'optimize' | null;
   compact?: boolean;
   copy: WorkflowCopy;
   extractionConfidence: number | null;
-  fileName: string;
   locale: 'zh' | 'en';
   resumeText: string;
   warnings: string[];
+  importFlow: ImportFlow;
   onFillDemo: () => void;
-  onParseFile: (event: ChangeEvent<HTMLInputElement>) => void;
   onResumeTextChange: (value: string) => void;
 }) {
+  const importCopy = getImportCopy(copy.locale);
+  const importing = Boolean(importFlow.snapshot && importFlow.runner);
+
   return (
-    <div className="space-y-3">
+    <div
+      className="space-y-3"
+      // A file copied to the clipboard starts an import; text pastes as usual.
+      onPaste={(event) => {
+        if (busy) return;
+        importPastedFile(event, importFlow.onFile);
+      }}
+    >
       <div className="flex justify-end">
         <Button
           type="button"
@@ -825,44 +1008,40 @@ function ResumeInput({
           {copy.locale === 'zh' ? '填入测试 Demo' : 'Fill test demo'}
         </Button>
       </div>
-      <label
-        className={cn(
-          'group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-blue-300 bg-blue-50/40 p-6 text-center transition hover:border-blue-500 hover:bg-blue-50 dark:bg-blue-950/10 dark:hover:bg-blue-950/20',
-          compact && 'min-h-28 p-4',
-          busy === 'parse' && 'pointer-events-none opacity-80'
-        )}
-      >
-        <input
-          type="file"
-          accept=".pdf,.docx,.txt,.md"
-          className="sr-only"
-          onChange={onParseFile}
-        />
-        <span className="flex size-12 items-center justify-center rounded-md bg-blue-600 text-white">
-          {busy === 'parse' ? (
-            <Loader2 className="size-5 animate-spin" />
-          ) : (
-            <UploadCloud className="size-5" />
-          )}
-        </span>
-        <span>
-          <span className="block font-semibold">
-            {busy === 'parse' ? copy.parsing : copy.uploadTitle}
-          </span>
-          <span className="text-muted-foreground mt-1 block text-sm">
-            {fileName || copy.uploadHint}
-          </span>
-        </span>
-      </label>
-
-      <Textarea
-        data-resume-input
-        disabled={busy === 'parse'}
-        value={resumeText}
-        onChange={(event) => onResumeTextChange(event.target.value)}
-        placeholder={copy.pastePlaceholder}
-        className="min-h-36 resize-none bg-white dark:bg-zinc-950"
-      />
+      {importing ? (
+        <>
+          {importFlow.snapshot && importFlow.runner ? (
+            <ResumeImportFlow
+              snapshot={importFlow.snapshot}
+              runner={importFlow.runner}
+              locale={copy.locale}
+              confirmLabel={importFlow.confirmLabel}
+              onConfirm={importFlow.onConfirm}
+              onDismiss={importFlow.onDismiss}
+              onPasteInstead={importFlow.onPasteInstead}
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
+          <ResumeImportDropzone
+            compact={compact}
+            copy={importCopy}
+            disabled={Boolean(busy)}
+            onFile={importFlow.onFile}
+          />
+          <SampleResumeRow locale={copy.locale} disabled={Boolean(busy)} onFile={importFlow.onFile} />
+          <Textarea
+            data-resume-input
+            disabled={busy === 'parse'}
+            value={resumeText}
+            onChange={(event) => onResumeTextChange(event.target.value)}
+            placeholder={copy.pastePlaceholder}
+            aria-label={copy.locale === 'zh' ? '粘贴简历文本' : 'Resume text'}
+            className="min-h-36 resize-none bg-white dark:bg-zinc-950"
+          />
+        </>
+      )}
       {typeof extractionConfidence === 'number' ? (
         <div
           className={cn(
@@ -939,16 +1118,69 @@ function TargetFields({
 function DiagnosisResult({
   copy,
   diagnosis,
+  targetRole,
 }: {
   copy: WorkflowCopy;
   diagnosis: ResumeDiagnosis;
+  targetRole: string;
 }) {
+  const isZh = copy.locale === 'zh';
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const fitConclusion = diagnosis.fitConclusion;
   const issueDetails = diagnosis.issueDetails ?? [];
   const keywordGapDetails = diagnosis.keywordGapDetails ?? [];
 
+  function handleExportReport() {
+    const md = buildDiagnosisMarkdown(diagnosis, targetRole, copy.locale);
+    const base = sanitizeFilename(targetRole || 'resume', 'resume');
+    downloadTextFile(`${base}-diagnosis.md`, md);
+    setExportNotice(isZh ? '已下载诊断报告（Markdown）。' : 'Diagnosis report downloaded.');
+  }
+
+  async function handleShareDiagnosis() {
+    try {
+      const status = await shareOrCopyText({
+        title: isZh ? 'resume.beauty 简历诊断评分' : 'resume.beauty Diagnosis Score',
+        text: buildDiagnosisShareText(diagnosis, targetRole, copy.locale),
+      });
+      if (status === 'copied') {
+        setExportNotice(
+          isZh
+            ? '已复制评分分享文案（不含原始简历内容）。'
+            : 'Score summary copied (no private resume text included).'
+        );
+      } else if (status === 'shared') {
+        setExportNotice(isZh ? '已调起系统分享。' : 'Shared.');
+      }
+    } catch {
+      setExportNotice(
+        isZh ? '复制失败，请稍后重试。' : 'Could not copy share summary.'
+      );
+    }
+  }
+
   return (
     <Panel title={copy.diagnosisTitle} description={diagnosis.summary}>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={handleExportReport}>
+          {isZh ? '导出诊断报告 (.md)' : 'Export report (.md)'}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void handleShareDiagnosis()}
+        >
+          {isZh ? '分享评分摘要' : 'Share score summary'}
+        </Button>
+        {exportNotice ? (
+          <span
+            role="status"
+            className="text-xs text-emerald-700 dark:text-emerald-300"
+          >
+            {exportNotice}
+          </span>
+        ) : null}
+      </div>
       {fitConclusion ? (
         <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/20">
           <div className="mb-3 text-sm font-semibold">

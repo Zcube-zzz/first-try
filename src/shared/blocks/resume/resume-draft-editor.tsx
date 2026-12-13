@@ -4,9 +4,11 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Clipboard,
   Download,
+  FileText,
   Loader2,
   LockKeyhole,
   Printer,
+  Share2,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
@@ -33,6 +35,12 @@ import type {
   ResumeSlot,
 } from '@/shared/services/resume/types';
 import { getResumeVisualTheme } from '@/shared/services/resume/visual-templates';
+import {
+  buildOptimizeShareText,
+  downloadTextFile,
+  sanitizeFilename,
+  shareOrCopyText,
+} from './result-export';
 
 const printStyles = `
 [data-resume-print-root] { display: none; }
@@ -269,6 +277,7 @@ export function ResumeDraftEditor({
   const isZh = locale === 'zh';
   const [mounted, setMounted] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [confirmParagraph, setConfirmParagraph] = useState<string | null>(null);
   const exportController = useRef<AbortController | null>(null);
@@ -383,6 +392,40 @@ export function ResumeDraftEditor({
       setExporting(false);
     }
   }
+  function exportMarkdown() {
+    setError('');
+    setNotice(null);
+    const filename = `${sanitizeFilename(title, 'resume')}.md`;
+    downloadTextFile(filename, draftText);
+    setNotice(isZh ? '已下载 Markdown 文件。' : 'Markdown downloaded.');
+  }
+
+  async function shareResult() {
+    setError('');
+    setNotice(null);
+    try {
+      const status = await shareOrCopyText({
+        title: isZh ? 'resume.beauty 简历优化' : 'resume.beauty Resume',
+        text: buildOptimizeShareText(title, locale),
+      });
+      if (status === 'copied') {
+        setNotice(
+          isZh
+            ? '已复制分享文案（不含简历隐私内容）。'
+            : 'Share summary copied (no private resume text included).'
+        );
+      } else if (status === 'shared') {
+        setNotice(isZh ? '已调起系统分享。' : 'Shared.');
+      }
+    } catch {
+      setError(
+        isZh
+          ? '分享失败，请重试或直接复制简历。'
+          : 'Could not share. Try again or copy the resume.'
+      );
+    }
+  }
+
   function printPdf() {
     setError('');
     printStarted.current = performance.now();
@@ -459,7 +502,30 @@ export function ResumeDraftEditor({
           <Printer className="size-4" />
           {isZh ? '打印 / 另存为 PDF' : 'Print / Save as PDF'}
         </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!draftText.trim() || pending > 0}
+          onClick={exportMarkdown}
+        >
+          <FileText className="size-4" />
+          {isZh ? '下载 Markdown' : 'Download Markdown'}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!draftText.trim()}
+          onClick={() => void shareResult()}
+        >
+          <Share2 className="size-4" />
+          {isZh ? '分享结果' : 'Share'}
+        </Button>
       </div>
+      {notice ? (
+        <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-red-600">
           {error}

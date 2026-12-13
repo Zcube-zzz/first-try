@@ -1,0 +1,11 @@
+Alex Morgan
+Data Analyst | Boston | 555-0100 | alex.morgan@example.com
+Experience
+Jul 2022 - Present | Fictional Tech Inc. | Data Analyst
+Built 12 SQL dashboards tracking orders, users and traffic for an e-commerce platform.
+Ran funnel analysis to find checkout drop-off; checkout conversion rose from 3.8% to 4.5%.
+Cleaned log data with Python (pandas), cutting weekly reporting time from 6 hours to 1 hour.
+Jul 2021 - Jun 2022 | Fictional Consulting | Data Analyst Intern
+Cleaned survey data and ran descriptive statistics for 3 retail clients.
+Skills
+SQL, Excel (pivot tables), Python (pandas, numpy), Tableau, Power BI, A/B testing

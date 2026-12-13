@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
 
 import { useRouter } from '@/core/i18n/navigation';
 import { trackResumeEvent } from '@/shared/services/resume/analytics';
@@ -20,9 +26,14 @@ import { getResumeTemplate } from '@/shared/services/resume/templates';
 import type {
   ResumeDiagnosis,
   ResumeEditorState,
-  ResumeExtractionResult,
   ResumeOptimizationResult,
 } from '@/shared/services/resume/types';
+
+import {
+  takePendingImport,
+  useResumeImport,
+  type ResumeImportResult,
+} from './import';
 
 const storageKey = 'resumefit.workflow.v1';
 type Busy = 'parse' | 'diagnose' | 'optimize' | null;
@@ -32,6 +43,7 @@ export function useResumeWorkflow(
   initialStep: 'upload' | 'diagnose' | 'optimize'
 ) {
   const router = useRouter();
+  const importer = useResumeImport(locale);
   const defaultScenario = getResumeTemplate('product-manager');
   const [resumeText, setResumeText] = useState('');
   const [fileName, setFileName] = useState('');
@@ -59,7 +71,7 @@ export function useResumeWorkflow(
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [storageError, setStorageError] = useState('');
-  const [busy, setBusy] = useState<Busy>(null);
+  const [requestBusy, setBusy] = useState<Busy>(null);
   const [hydrated, setHydrated] = useState(false);
   const [parseBlocked, setParseBlocked] = useState(false);
   const [qualityDialogOpen, setQualityDialogOpen] = useState(false);
@@ -67,6 +79,26 @@ export function useResumeWorkflow(
   const requestRef = useRef<AbortController | null>(null);
   const requestEpoch = useRef(0);
   const text = (zh: string, en: string) => (locale === 'zh' ? zh : en);
+  // While a file is being imported the page is as busy as during a request.
+  const busy: Busy =
+    requestBusy ?? (importer.snapshot?.status === 'running' ? 'parse' : null);
+
+  // Count one failed import per file, however many times the user retries.
+  const importStarted = useRef(0);
+  const countedFailure = useRef<unknown>(null);
+  const { snapshot: importSnapshot, runner: importRunner } = importer;
+  useEffect(() => {
+    if (importSnapshot?.status !== 'failed' || countedFailure.current === importRunner) {
+      return;
+    }
+    countedFailure.current = importRunner;
+    trackResumeEvent('resume_parse_completed', {
+      locale,
+      stage: importSnapshot.stage,
+      duration_ms: Math.round(performance.now() - importStarted.current),
+      outcome: 'error',
+    });
+  }, [importRunner, importSnapshot, locale]);
 
   function setEditor(next: ResumeEditorState) {
     editorRef.current = next;
@@ -183,13 +215,13 @@ export function useResumeWorkflow(
     parseBlocked,
   ]);
 
-  function cancelWork() {
+  const cancelWork = useCallback(() => {
     requestEpoch.current += 1;
     requestRef.current?.abort();
     requestRef.current = null;
     setBusy(null);
     setError('');
-  }
+  }, []);
 
   function invalidateContext() {
     cancelWork();
@@ -248,6 +280,7 @@ export function useResumeWorkflow(
 
   function fillDemo() {
     cancelWork();
+    importer.dismiss();
     const scenario = getResumeTemplate(RESUME_TEST_DEMO.templateId);
     setResumeText(RESUME_TEST_DEMO.resumeText);
     setTargetRole(RESUME_TEST_DEMO.targetRole);
@@ -326,85 +359,98 @@ export function useResumeWorkflow(
     }
   }
 
-  async function parseFile(event: ChangeEvent<HTMLInputElement>) {
+  function trackParse(properties: Record<string, string | number | boolean>) {
+    trackResumeEvent('resume_parse_completed', {
+      locale,
+      duration_ms: Math.round(performance.now() - importStarted.current),
+      ...properties,
+    });
+  }
+
+  const { start: startFileImport } = importer;
+  /** Any file the page accepts goes through the staged import, never a black box. */
+  const startImport = useCallback(
+    (file: File) => {
+      cancelWork();
+      setError('');
+      setQualityDialogOpen(false);
+      importStarted.current = performance.now();
+      startFileImport(file);
+    },
+    [cancelWork, startFileImport]
+  );
+
+  useEffect(() => {
+    if (initialStep !== 'upload') return;
+    // "Try the example resume" on the landing page: fill the fictional demo
+    // without any upload, once per page load.
+    if (new URLSearchParams(window.location.search).get('example') === '1') {
+      fillDemo();
+      return;
+    }
+    // A file chosen on the landing page is imported as soon as this page opens.
+    const file = takePendingImport();
+    if (file) startImport(file);
+    // Taking the file empties the hand-off, so later runs find nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialStep, startImport]);
+
+  function parseFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const file = input.files?.[0];
-    if (!file) return;
-    cancelWork();
-    const operation = begin('parse')!;
-    setWarnings([]);
+    input.value = '';
+    if (file) startImport(file);
+  }
+
+  /** The user has read the recognized text and accepts it. */
+  function confirmImport() {
+    const result = importer.runner?.confirm();
+    if (!result) return;
+    applyImport(result);
+  }
+
+  function applyImport(result: ResumeImportResult) {
+    const quality = inspectResumeText(result.text);
+    importer.dismiss();
+    setResumeText(result.text);
+    setEditor(createResumeEditor(result.text));
+    setFileName(result.fileName);
+    setExtractionConfidence(result.confidence);
+    setWarnings(result.warnings);
+    setNotice('');
+    setError('');
     setDiagnosis(null);
     setOptimization(null);
-    setFileName(file.name);
-    setExtractionConfidence(null);
-    setResumeText('');
-    setEditor(createResumeEditor(''));
-    setParseBlocked(false);
-    const format = file.name.toLowerCase().endsWith('.pdf')
-      ? 'pdf'
-      : file.name.toLowerCase().endsWith('.docx')
-        ? 'docx'
-        : 'text';
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      const result = await request<ResumeExtractionResult>(
-        '/api/resume/parse',
-        form,
-        operation.controller,
-        false
-      );
-      if (operation.epoch !== requestEpoch.current) return;
-      const quality = inspectResumeText(result.text);
-      setResumeText(result.text);
-      setEditor(createResumeEditor(result.text));
-      setFileName(result.fileName ?? file.name);
-      setExtractionConfidence(result.confidence);
-      setWarnings(result.warnings);
-      setParseBlocked(quality.isLowQuality);
-      setQualityDialogOpen(quality.isLowQuality);
-      trackResumeEvent('resume_parse_completed', {
-        locale,
-        format,
-        duration_ms: Math.round(performance.now() - operation.started),
-        degraded: quality.isLowQuality,
-        outcome: 'success',
+    setParseBlocked(quality.isLowQuality);
+    setQualityDialogOpen(quality.isLowQuality);
+    trackParse({
+      source: result.source,
+      degraded: quality.isLowQuality,
+      outcome: 'success',
+    });
+    if (!quality.isLowQuality && initialStep === 'upload') {
+      persist({
+        resumeText: result.text,
+        fileName: result.fileName,
+        extractionConfidence: result.confidence,
+        warnings: result.warnings,
+        parseBlocked: false,
+        diagnosis: null,
+        optimization: null,
       });
-      if (!quality.isLowQuality && initialStep === 'upload') {
-        persist({
-          resumeText: result.text,
-          fileName: result.fileName ?? file.name,
-          extractionConfidence: result.confidence,
-          warnings: result.warnings,
-          parseBlocked: false,
-          diagnosis: null,
-          optimization: null,
-        });
-        router.push('/resume/diagnose');
-      }
-    } catch (err) {
-      if (operation.epoch !== requestEpoch.current) return;
-      setError(
-        operation.controller.signal.aborted
-          ? text(
-              '解析耗时过长，请改为粘贴文本或上传 Word。',
-              'Parsing timed out. Paste text or upload Word instead.'
-            )
-          : err instanceof Error
-            ? err.message
-            : text('解析失败，请重试。', 'Parsing failed. Please retry.')
-      );
-      trackResumeEvent('resume_parse_completed', {
-        locale,
-        format,
-        duration_ms: Math.round(performance.now() - operation.started),
-        degraded: false,
-        outcome: 'error',
-      });
-    } finally {
-      input.value = '';
-      finish(operation.epoch);
+      router.push('/resume/diagnose');
     }
+  }
+
+  function dismissImport() {
+    importer.dismiss();
+  }
+
+
+  /** "Paste instead": drops the import and puts the cursor in the text box. */
+  function pasteInsteadOfImport() {
+    importer.dismiss();
+    chooseManualPaste();
   }
 
   function continueToDiagnosis() {
@@ -419,6 +465,7 @@ export function useResumeWorkflow(
   }
   function chooseManualPaste() {
     updateResumeText('');
+    importer.dismiss();
     setQualityDialogOpen(false);
     window.setTimeout(
       () =>
@@ -703,6 +750,12 @@ export function useResumeWorkflow(
     updateLayoutTemplate,
     updateVisualTheme,
     parseFile,
+    startImport,
+    importSnapshot: importer.snapshot,
+    importRunner: importer.runner,
+    confirmImport,
+    dismissImport,
+    pasteInsteadOfImport,
     runDiagnosis,
     runOptimization,
     onParagraphEdit,
