@@ -77,6 +77,10 @@ const nextConfig = {
       ...canvasNativeIncludes,
       // Use one pnpm lookup location, not every alias of the same native binary.
       ...canvasPnpmNativeIncludes,
+      './node_modules/@img/sharp-linux-x64/**/*',
+      './node_modules/@img/sharp-libvips-linux-x64/**/*',
+      './node_modules/.pnpm/@img+sharp-linux-x64@*/node_modules/@img/sharp-linux-x64/**/*',
+      './node_modules/.pnpm/@img+sharp-libvips-linux-x64@*/node_modules/@img/sharp-libvips-linux-x64/**/*',
       './node_modules/tesseract.js-core/*.wasm',
       './node_modules/.pnpm/tesseract.js-core@*/node_modules/tesseract.js-core/*.wasm',
     ],

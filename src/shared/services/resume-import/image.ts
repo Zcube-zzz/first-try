@@ -73,7 +73,15 @@ function loadSharp(): SharpModule {
 }
 
 export async function prepareImageForOcr(input: Buffer) {
-  const sharp = loadSharp();
+  let sharp: SharpModule;
+  try {
+    sharp = loadSharp();
+  } catch {
+    // Sharp's native libvips may not be traced into the serverless bundle.
+    // OCR still works on the raw page image (rendered PNGs are already at
+    // OCR width); only EXIF rotation/grayscale/contrast prep is skipped.
+    return input;
+  }
   // rotate() honours EXIF orientation; flattening removes transparency.
   const gray = await sharp(input, { limitInputPixels: 60_000_000 })
     .rotate()
