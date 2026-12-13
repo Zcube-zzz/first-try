@@ -512,7 +512,7 @@ export function useResumeWorkflow(
     const epoch = ++deepEpoch.current;
     setDeepDiagnosisStatus('running');
     try {
-      const startResponse = await fetch('/.netlify/functions/deep-diagnosis', {
+      const startResponse = await fetch('/api/resume/diagnose/deep', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -528,7 +528,7 @@ export function useResumeWorkflow(
         await new Promise((resolve) => window.setTimeout(resolve, 5000));
         if (epoch !== deepEpoch.current) return;
         const statusResponse = await fetch(
-          `/.netlify/functions/deep-diagnosis?jobId=${jobId}`
+          `/api/resume/diagnose/deep?jobId=${jobId}`
         );
         const statusPayload = await statusResponse.json();
         const job = statusPayload?.data;

@@ -9,8 +9,11 @@
     }
   },
   "functions": {
+    "src/app/api/resume/**/*.ts": {
+      "maxDuration": 300
+    },
     "src/app/api/**/*.ts": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "src/app/api/ai/**/*.ts": {
       "maxDuration": 60

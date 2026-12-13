@@ -445,8 +445,9 @@ export async function runDeepDiagnosis(
       task: 'diagnosis',
       maxTokens: 2000,
       config,
+      // Vercel Hobby functions cap at 300s; keep headroom there.
       timeoutMs: Math.min(
-        12 * 60 * 1000,
+        process.env.VERCEL ? 260 * 1000 : 12 * 60 * 1000,
         Math.max(60000, Number(process.env.TELEAI_TIMEOUT_MS) || 10 * 60 * 1000)
       ),
     });
