@@ -77,7 +77,7 @@ async function callResumeModel(
     24000,
     Math.max(
       5000,
-      Number(process.env.RESUMEFIT_MODEL_TIMEOUT_MS) || 20000
+      Number(process.env.RESUMEFIT_MODEL_TIMEOUT_MS) || 23000
     )
   );
   const startedAt = Date.now();
@@ -332,7 +332,7 @@ export async function runResumeDiagnosis(
     const content = await callResumeModel(
       buildDiagnosisPrompt(input),
       undefined,
-      { task: 'diagnosis', maxTokens: 1000 }
+      { task: 'diagnosis', maxTokens: 650 }
     );
 
     if (!content) {
