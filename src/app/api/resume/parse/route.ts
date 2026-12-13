@@ -1,5 +1,5 @@
 import { respData, respErr } from '@/shared/lib/resp';
-import { extractResumeTextFromFile } from '@/shared/services/resume';
+import { extractResumeTextFromFile } from '@/shared/services/resume/extract';
 import {
   inspectResumeFile,
   ocrResumeFilePage,

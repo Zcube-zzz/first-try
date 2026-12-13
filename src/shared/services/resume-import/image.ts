@@ -57,12 +57,23 @@ type SharpModule = (
   options?: { limitInputPixels?: number }
 ) => SharpImage;
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const sharpModule = require('sharp') as SharpModule | { default: SharpModule };
-const sharp: SharpModule =
-  typeof sharpModule === 'function' ? sharpModule : sharpModule.default;
+let sharpCache: SharpModule | null = null;
+function loadSharp(): SharpModule {
+  if (!sharpCache) {
+    // Lazy: a top-level native require crashes the whole route module on
+    // serverless bundles where the sharp binary is excluded or mismatched.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const sharpModule = require('sharp') as
+      | SharpModule
+      | { default: SharpModule };
+    sharpCache =
+      typeof sharpModule === 'function' ? sharpModule : sharpModule.default;
+  }
+  return sharpCache;
+}
 
 export async function prepareImageForOcr(input: Buffer) {
+  const sharp = loadSharp();
   // rotate() honours EXIF orientation; flattening removes transparency.
   const gray = await sharp(input, { limitInputPixels: 60_000_000 })
     .rotate()
