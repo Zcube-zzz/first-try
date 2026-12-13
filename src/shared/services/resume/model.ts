@@ -340,6 +340,7 @@ function normalizeDiagnosis(
 export async function runResumeDiagnosis(
   input: ResumeRequestContext
 ): Promise<ResumeDiagnosis> {
+  const startedAt = Date.now();
   try {
     const content = await callResumeModel(
       buildDiagnosisPrompt(input),
@@ -348,15 +349,36 @@ export async function runResumeDiagnosis(
     );
 
     if (!content) {
-      return createDeterministicDiagnosis(input);
+      return {
+        ...createDeterministicDiagnosis(input),
+        generationStatus: 'fallback',
+        generationNote: 'no-model-config',
+      } as ResumeDiagnosis;
     }
 
-    return normalizeDiagnosis(
-      parseModelJson<Partial<ResumeDiagnosis>>(content),
-      input
-    );
-  } catch {
-    return createDeterministicDiagnosis(input);
+    return {
+      ...normalizeDiagnosis(
+        parseModelJson<Partial<ResumeDiagnosis>>(content),
+        input
+      ),
+      generationStatus: 'success',
+      generationNote: `model-ok-${Date.now() - startedAt}ms`,
+    } as ResumeDiagnosis;
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'unknown';
+    const message = error instanceof Error ? error.message : '';
+    const reason = /timeout|abort/i.test(`${name} ${message}`)
+      ? 'timeout'
+      : /failed: (\d+)/.test(message)
+        ? `http-${message.match(/failed: (\d+)/)?.[1]}`
+        : /empty/i.test(message)
+          ? 'empty-content'
+          : 'parse-or-other';
+    return {
+      ...createDeterministicDiagnosis(input),
+      generationStatus: 'fallback',
+      generationNote: `${reason}-${Date.now() - startedAt}ms`,
+    } as ResumeDiagnosis;
   }
 }
 
