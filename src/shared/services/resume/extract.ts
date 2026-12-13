@@ -3,6 +3,7 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { loadPdfParse } from '../resume-import/pdf-runtime';
 import { ResumeExtractionResult } from './types';
 
 const maxFileSize = 10 * 1024 * 1024;
@@ -147,8 +148,9 @@ function chatCompletionsUrl(baseUrl: string) {
 }
 
 function getPdfParse() {
-  // A literal require keeps the external CJS entry traceable without tracing import.meta.url.
-  return (require('pdf-parse') as { PDFParse: PdfParseConstructor }).PDFParse;
+  // Shared loader: installs DOMMatrix/Path2D/ImageData globals and pins
+  // the pdf.js worker to an inline data: URL (Netlify-safe).
+  return loadPdfParse<{ PDFParse: PdfParseConstructor }>().PDFParse;
 }
 
 function dataUrlToBuffer(dataUrl: string) {

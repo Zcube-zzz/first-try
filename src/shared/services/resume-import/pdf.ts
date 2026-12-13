@@ -1,4 +1,5 @@
 import { classifyPdfError, ResumeImportError } from './errors';
+import { loadPdfParse } from './pdf-runtime';
 import {
   countReadableChars,
   normalizeImportedText,
@@ -30,30 +31,10 @@ export function isPdf(data: Uint8Array) {
   return head.includes('%PDF-');
 }
 
-function ensureCanvasGlobals() {
-  const g = globalThis as Record<string, unknown>;
-  if (typeof g.DOMMatrix !== 'undefined') return;
-  try {
-    // pdf.js (inside pdf-parse) expects DOMMatrix/Path2D/ImageData globals;
-    // Node on Netlify does not provide them, @napi-rs/canvas does.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const canvas = require('@napi-rs/canvas') as Record<string, unknown>;
-    for (const key of ['DOMMatrix', 'Path2D', 'ImageData']) {
-      if (typeof g[key] === 'undefined' && canvas[key]) g[key] = canvas[key];
-    }
-  } catch {
-    // Fall through: pdf-parse will surface its own load error.
-  }
-}
-
 function createParser(data: Uint8Array) {
-  ensureCanvasGlobals();
-  // A literal require keeps the external CJS entry traceable, matching the
-  // tracing rules in next.config.mjs for this route.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { PDFParse } = require('pdf-parse') as {
+  const { PDFParse } = loadPdfParse<{
     PDFParse: new (options: { data: Uint8Array }) => PdfParser;
-  };
+  }>();
   // pdf-parse transfers the buffer to its worker thread; hand over a copy so
   // the caller's bytes stay usable for the next page.
   return new PDFParse({ data: new Uint8Array(data) });

@@ -28,10 +28,11 @@ const KEYWORDS = {
 } as const;
 
 /**
- * The MindCloud-style hero: deep navy into royal blue and a white horizon,
- * with a pure-black band below. Night is the primary look; the light theme
- * speaks the same gradient language, a tone lighter so the fixed header
- * stays readable. The file a visitor picks here is read on the upload page,
+ * The MindCloud-style hero. In dark mode the gradient starts near-white at
+ * the top, deepens through royal blue, and lands on pure black so it flows
+ * into the black band below with no jump; text is dark on the light upper
+ * zone and white on the deep lower zone for contrast. The light theme
+ * speaks the same gradient language, a tone lighter. The file a visitor picks here is read on the upload page,
  * where every step is visible and correctable.
  */
 export function ResumeHero({
@@ -98,10 +99,10 @@ export function ResumeHero({
           className
         )}
       >
-        {/* MindCloud gradient: navy into royal blue, ending on a white horizon. */}
+        {/* Dark: white top -> deep blue -> black. Light: pale blue -> white. */}
         <div
           aria-hidden
-          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,#eef3fb_0%,#d4e3f7_38%,#9dbfec_62%,#e9eff8_82%,#ffffff_96%)] dark:bg-[linear-gradient(180deg,#0e1338_0%,#0a2a6b_26%,#2f6fd0_52%,#7fb0e2_68%,#dfe8f5_84%,#ffffff_96%)]"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,#eef3fb_0%,#d4e3f7_38%,#9dbfec_62%,#e9eff8_82%,#ffffff_96%)] dark:bg-[linear-gradient(180deg,#f2f6fd_0%,#d3e3f8_16%,#9dbfec_34%,#4a7fc4_52%,#123a7d_72%,#050b1d_88%,#000000_100%)]"
         />
         <div
           aria-hidden
@@ -124,15 +125,15 @@ export function ResumeHero({
         <div className="container relative">
           <div className="grid min-w-0 items-center gap-12 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-10">
             <div className="relative z-10 max-w-xl">
-              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200/70 bg-white/70 px-3.5 py-2 text-sm text-blue-900 shadow-sm backdrop-blur dark:border-white/15 dark:bg-white/[0.06] dark:text-blue-100 dark:shadow-[0_0_32px_rgba(59,130,246,0.12)]">
-                <Sparkles className="size-4 text-cyan-600 dark:text-cyan-300" aria-hidden="true" />
+              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-200/70 bg-white/70 px-3.5 py-2 text-sm text-blue-900 shadow-sm backdrop-blur dark:border-blue-200/80 dark:bg-white/60 dark:text-blue-950">
+                <Sparkles className="size-4 text-cyan-600 dark:text-cyan-700" aria-hidden="true" />
                 <span>{section.label}</span>
               </div>
 
-              <h1 className="text-4xl leading-[1.1] font-semibold text-slate-900 text-balance sm:text-5xl lg:text-[3.4rem] dark:text-white">
+              <h1 className="text-4xl leading-[1.1] font-semibold text-slate-900 text-balance sm:text-5xl lg:text-[3.4rem] dark:text-slate-950">
                 {section.title}
                 {section.subtitle ? (
-                  <span className="mt-2 block bg-gradient-to-r from-blue-700 via-cyan-600 to-blue-500 bg-clip-text text-3xl text-transparent sm:text-4xl lg:text-[2.6rem] dark:from-cyan-200 dark:via-blue-200 dark:to-violet-200">
+                  <span className="mt-2 block bg-gradient-to-r from-blue-700 via-cyan-600 to-blue-500 bg-clip-text text-3xl text-transparent sm:text-4xl lg:text-[2.6rem] dark:from-blue-800 dark:via-cyan-700 dark:to-blue-600">
                     {section.subtitle}
                   </span>
                 ) : null}
@@ -143,7 +144,7 @@ export function ResumeHero({
                 reducedMotion={prefersReducedMotion}
               />
 
-              <p className="mt-4 max-w-lg text-base leading-7 text-slate-600 sm:text-lg dark:text-slate-200">
+              <p className="mt-4 max-w-lg text-base leading-7 text-slate-600 sm:text-lg dark:text-slate-800">
                 {section.description}
               </p>
 
@@ -151,7 +152,7 @@ export function ResumeHero({
                 <button
                   type="button"
                   onClick={() => inputRef.current?.click()}
-                  className="inline-flex h-12 items-center gap-2 rounded-full bg-slate-900 px-6 text-base font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:outline-none dark:bg-white dark:text-slate-950 dark:shadow-black/30 dark:hover:bg-slate-100"
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-slate-900 px-6 text-base font-semibold text-white shadow-lg shadow-slate-900/15 transition hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:outline-none dark:bg-slate-950 dark:text-white dark:shadow-black/30 dark:hover:bg-slate-800"
                 >
                   <UploadCloud className="size-5" aria-hidden="true" />
                   {uploadCopy.uploadTitle || (isEnglish ? 'Upload resume' : '上传简历')}
@@ -159,7 +160,7 @@ export function ResumeHero({
                 <button
                   type="button"
                   onClick={() => router.push('/resume?example=1')}
-                  className="inline-flex h-12 items-center gap-2 rounded-full border border-slate-300 bg-white/50 px-6 text-base font-medium text-slate-700 backdrop-blur transition hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-white/30 dark:bg-white/[0.04] dark:text-white dark:hover:bg-white/10"
+                  className="inline-flex h-12 items-center gap-2 rounded-full border border-slate-300 bg-white/50 px-6 text-base font-medium text-slate-700 backdrop-blur transition hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-slate-400/70 dark:bg-white/60 dark:text-slate-900 dark:hover:bg-white/85"
                 >
                   <Play className="size-4" aria-hidden="true" />
                   {isEnglish ? 'Try the example resume' : '用示例简历试试'}
@@ -188,8 +189,8 @@ export function ResumeHero({
                 className={cn(
                   'mt-5 rounded-2xl border border-dashed p-4 backdrop-blur transition-colors',
                   'border-slate-300/80 bg-white/60 focus-within:ring-2 focus-within:ring-blue-600/60',
-                  'dark:border-white/25 dark:bg-white/[0.07]',
-                  dragging && 'border-blue-500 bg-blue-50/80 dark:border-cyan-300 dark:bg-cyan-300/10'
+                  'dark:border-white/35 dark:bg-slate-950/35',
+                  dragging && 'border-blue-500 bg-blue-50/80 dark:border-cyan-200 dark:bg-cyan-300/20'
                 )}
               >
                 <input
@@ -209,7 +210,7 @@ export function ResumeHero({
                       {uploadCopy.uploadTitle ||
                         (isEnglish ? 'Drop your resume here' : '拖拽简历到这里，或点击选择')}
                     </span>
-                    <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-300">
+                    <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-100">
                       {isEnglish
                         ? 'PDF, DOCX, image or text · up to 10MB · scanned PDFs are read with OCR'
                         : 'PDF、DOCX、图片或文本 · 最大 10MB · 扫描件自动 OCR'}
@@ -222,7 +223,7 @@ export function ResumeHero({
                 </div>
               </div>
 
-              <div className="mt-4 space-y-1 text-xs leading-5 text-slate-500 dark:text-slate-300/80">
+              <div className="mt-4 space-y-1 text-xs leading-5 text-slate-500 dark:rounded-xl dark:bg-slate-950/45 dark:p-3 dark:text-slate-100 dark:backdrop-blur">
                 <p>{isEnglish
                   ? 'AI processing: the example configuration uses EvoLink; the code defaults to OpenRouter. The live configuration may differ. Scanned PDFs may also be sent for OCR.'
                   : 'AI 处理：示例配置使用 EvoLink；代码默认使用 OpenRouter。线上配置可能不同。扫描版 PDF 也可能发送用于识别。'}</p>
@@ -245,7 +246,7 @@ export function ResumeHero({
               <div className="relative transition-transform duration-700 ease-out lg:rotate-[1.25deg] lg:hover:rotate-0">
                 <ResumeDemoAnimation locale={locale} showBorderBeam={showAmbientEffects} />
               </div>
-              <p className="relative mt-3 text-center text-xs text-slate-500 dark:text-slate-300/80">
+              <p className="relative mt-3 text-center text-xs text-slate-500 dark:text-slate-100">
                 {isEnglish
                   ? `Illustrative example · fictional data · local deterministic score ${example.beforeScore} → ${example.afterScore}`
                   : `示例 · 虚构数据 · 本地规则诊断 ${example.beforeScore} → ${example.afterScore}`}
@@ -254,9 +255,9 @@ export function ResumeHero({
           </div>
         </div>
 
-        {/* The horizon: dark text on the white band where the gradient lands. */}
-        <div className="relative border-t border-slate-100 bg-white/80 py-5 dark:border-transparent dark:bg-white/70">
-          <ul className="container flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium text-slate-600 dark:text-slate-700">
+        {/* Keyword horizon: transparent in dark mode so the gradient reaches black. */}
+        <div className="relative border-t border-slate-100 bg-white/80 py-5 dark:border-white/10 dark:bg-transparent">
+          <ul className="container flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium text-slate-600 dark:text-slate-100">
             {keywords.map((keyword, index) => (
               <li key={keyword} className="flex items-center gap-6">
                 {index > 0 ? (
@@ -336,20 +337,20 @@ function TypewriterRoleSubtitle({
   const visibleText = roles[roleIndex].slice(0, charCount);
 
   return (
-    <div className="mt-4 flex min-h-7 flex-wrap items-center gap-x-1.5 text-sm text-slate-500 sm:text-base dark:text-slate-300/90">
-      <span className="text-slate-400 dark:text-slate-400">{prefix}</span>
+    <div className="mt-4 flex min-h-7 flex-wrap items-center gap-x-1.5 text-sm text-slate-500 sm:text-base dark:text-slate-800">
+      <span className="text-slate-400 dark:text-slate-700">{prefix}</span>
       <span className="sr-only">{roles.join(' / ')}</span>
       {reducedMotion ? (
-        <span aria-hidden="true" className="font-medium text-blue-700 dark:text-cyan-200/90">
+        <span aria-hidden="true" className="font-medium text-blue-700 dark:text-slate-950">
           {staticSummary}
         </span>
       ) : (
         <span
           aria-hidden="true"
-          className="inline-flex items-center font-medium text-blue-700 dark:text-cyan-200/95"
+          className="inline-flex items-center font-medium text-blue-700 dark:text-slate-950"
         >
           <span>{visibleText}</span>
-          <span className="ml-0.5 inline-block h-[1.05em] w-[2px] animate-pulse bg-blue-400/80 dark:bg-cyan-300/80" />
+          <span className="ml-0.5 inline-block h-[1.05em] w-[2px] animate-pulse bg-blue-400/80 dark:bg-blue-700/80" />
         </span>
       )}
     </div>

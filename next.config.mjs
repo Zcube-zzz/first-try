@@ -70,6 +70,10 @@ const nextConfig = {
     '/api/resume/parse': [
       './node_modules/pdf-parse/dist/pdf-parse/cjs/pdf.worker.mjs',
       './node_modules/.pnpm/pdf-parse@*/node_modules/pdf-parse/dist/pdf-parse/cjs/pdf.worker.mjs',
+      './node_modules/pdf-parse/dist/worker/**/*',
+      './node_modules/.pnpm/pdf-parse@*/node_modules/pdf-parse/dist/worker/**/*',
+      './node_modules/@napi-rs/canvas/**/*',
+      './node_modules/.pnpm/@napi-rs+canvas@*/node_modules/@napi-rs/canvas/**/*',
       ...canvasNativeIncludes,
       // Use one pnpm lookup location, not every alias of the same native binary.
       ...canvasPnpmNativeIncludes,
