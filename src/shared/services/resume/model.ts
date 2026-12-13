@@ -357,9 +357,9 @@ export async function runResumeDiagnosis(
   try {
     const content = await callResumeModel(
       buildDiagnosisPrompt(input) +
-        '\n输出务必简洁：issueDetails 最多 3 条，每条各字段不超过 60 字；keywordGapDetails 最多 3 条；strengths/issues/suggestions 各最多 3 条。',
+        '\n输出务必简洁：issueDetails 最多 2 条，每条各字段不超过 40 字；keywordGapDetails 最多 2 条；strengths/issues/suggestions 各最多 2 条。',
       undefined,
-      { task: 'diagnosis', maxTokens: 1400 }
+      { task: 'diagnosis', maxTokens: 950 }
     );
 
     if (!content) {
