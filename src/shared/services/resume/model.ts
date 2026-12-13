@@ -357,9 +357,9 @@ export async function runResumeDiagnosis(
   try {
     const content = await callResumeModel(
       buildDiagnosisPrompt(input) +
-        '\n输出务必简洁：issueDetails 最多 2 条，每条各字段不超过 40 字；keywordGapDetails 最多 2 条；strengths/issues/suggestions 各最多 2 条。',
+        '\n重要：覆盖上面的 JSON schema，只返回这些字段：score, level, summary, issueDetails（最多2条，每字段≤40字）, keywordMatches, keywordGaps, strengths（≤2条）, suggestions（≤2条）, sectionScores。不要返回 fitConclusion、keywordGapDetails、issues。总输出控制在 500 token 以内。',
       undefined,
-      { task: 'diagnosis', maxTokens: 950 }
+      { task: 'diagnosis', maxTokens: 750 }
     );
 
     if (!content) {
