@@ -54,6 +54,7 @@ const nextConfig = {
     '@napi-rs/canvas',
     'sharp',
     'tesseract.js',
+    '@vercel/blob',
   ],
   // Local credentials and retained QA evidence are never runtime dependencies.
   outputFileTracingExcludes: {

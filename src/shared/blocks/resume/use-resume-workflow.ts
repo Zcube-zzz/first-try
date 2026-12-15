@@ -516,9 +516,11 @@ export function useResumeWorkflow(
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000),
       });
       const startPayload = await startResponse.json();
       const jobId = startPayload?.data?.jobId;
+      const jobToken = startPayload?.data?.jobToken;
       if (!jobId || startPayload?.data?.status !== 'pending') {
         if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
         return;
@@ -527,11 +529,28 @@ export function useResumeWorkflow(
       while (Date.now() < deadline) {
         await new Promise((resolve) => window.setTimeout(resolve, 5000));
         if (epoch !== deepEpoch.current) return;
-        const statusResponse = await fetch(
-          `/api/resume/diagnose/deep?jobId=${jobId}`
-        );
-        const statusPayload = await statusResponse.json();
-        const job = statusPayload?.data;
+        let job: any;
+        try {
+          const statusResponse = await fetch(
+            `/api/resume/diagnose/deep?jobId=${jobId}`,
+            {
+              headers: jobToken
+                ? { 'x-deep-job-token': jobToken }
+                : undefined,
+              // Per-request timeout so one hung poll cannot bypass
+              // the 8-minute deadline (Astra review #5).
+              signal: AbortSignal.timeout(
+                Math.max(1000, Math.min(10000, deadline - Date.now()))
+              ),
+            }
+          );
+          const statusPayload = await statusResponse.json();
+          job = statusPayload?.data;
+        } catch {
+          // Transient poll failure/timeout: keep polling until the
+          // deadline, then the loop exits and status becomes failed.
+          continue;
+        }
         if (job?.status === 'done' && job.diagnosis) {
           if (epoch !== deepEpoch.current) return;
           if (job.diagnosis.generationStatus === 'success') {
@@ -543,7 +562,11 @@ export function useResumeWorkflow(
           }
           return;
         }
-        if (job?.status === 'failed' || job?.status === 'not-found') {
+        if (
+          job?.status === 'failed' ||
+          job?.status === 'not-found' ||
+          job?.status === 'forbidden'
+        ) {
           if (epoch === deepEpoch.current) setDeepDiagnosisStatus('failed');
           return;
         }
